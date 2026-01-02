@@ -1,7 +1,7 @@
 /**
  * React Annotator - Content Script
  *
- * A Firefox extension content script for annotating React components.
+ * A Chrome extension content script for annotating React components.
  * Provides element selection, React component detection, annotation popups,
  * and persistent comment icons.
  */

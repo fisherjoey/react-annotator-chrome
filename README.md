@@ -1,6 +1,6 @@
-# React Annotator for Claude
+# React Annotator for Claude (Chrome)
 
-A Firefox browser extension for annotating React components on any webpage. Click elements to add comments, automatically detect React component names, and export annotations in a Claude-friendly markdown format.
+A Chrome browser extension for annotating React components on any webpage. Click elements to add comments, automatically detect React component names, and export annotations in a Claude-friendly markdown format.
 
 ## Features
 
@@ -11,20 +11,24 @@ A Firefox browser extension for annotating React components on any webpage. Clic
 - **Dark Theme UI** - Clean, readable popup interface
 - **DevTools Integration** - "Inspect" button to help locate components in React DevTools
 - **Claude-Friendly Export** - Copy annotations as markdown with classes, HTML, and context
+- **Full Export** - Download markdown file + all screenshots, with path auto-copied to clipboard
 
 ## Installation
 
-1. Open Firefox and go to `about:debugging#/runtime/this-firefox`
-2. Click "Load Temporary Add-on"
-3. Select `manifest.json` from this folder
+1. Open Chrome and go to `chrome://extensions/`
+2. Enable **Developer mode** (toggle in top-right corner)
+3. Click **"Load unpacked"**
+4. Select the `react-annotator-chrome` folder
 
 ## Usage
 
-1. **Enable annotation mode**: Press `Alt+Shift+R` or click the extension icon → "Start Annotating"
+1. **Enable annotation mode**: Click the extension icon → "Start Annotating"
 2. **Click an element**: A popup appears with auto-detected component info
 3. **Add your comment**: Describe what you want to change
 4. **Save**: The annotation is stored with a comment icon on the page
-5. **Export**: Click "Copy for Claude" to get markdown output
+5. **Export**:
+   - Click **"Copy for Claude"** to copy markdown to clipboard
+   - Click **"Export All"** to download markdown + screenshots
 
 ## Export Format
 
@@ -33,13 +37,14 @@ A Firefox browser extension for annotating React components on any webpage. Clic
 - **File (suggested):** `components/waitlist-section.tsx` ⚠️ *search for "WaitlistSection" to verify*
 - **Classes:** `relative rounded-2xl border p-8 transition-all`
 - **Comment:** Change the heading color to blue
+- **Screenshot:** ![WaitlistSection](./1-waitlistsection.jpg)
 
 <details>
 <summary>Element HTML</summary>
 
-html
+```html
 <div class="relative rounded-2xl border...">...</div>
-
+```
 </details>
 ```
 
@@ -54,9 +59,9 @@ The extension injects a script into the page context to access React's internal 
 
 **Note:** File paths are *suggested* based on kebab-case conversion. Marked with ⚠️ since actual paths require source maps.
 
-## Keyboard Shortcuts
+## Firefox Version
 
-- `Alt+Shift+R` - Toggle annotation mode
+A Firefox version is also available at [react-annotator-extension](https://github.com/fisherjoey/react-annotator-extension).
 
 ## License
 
