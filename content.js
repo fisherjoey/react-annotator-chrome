@@ -10,159 +10,26 @@
 const browserAPI = typeof browser !== 'undefined' ? browser : chrome;
 
 // ============================================================================
-// Page Script Injection (to access React fiber in page context)
+// Page Script (to access React fiber in page context)
 // ============================================================================
 
 /**
- * Inject a script into the page context to access React internals.
- * Content scripts can't see properties added by page JavaScript.
+ * React fiber data is only visible from the page's own JavaScript world, so
+ * the detection code lives in page-script.js and runs there.
+ *
+ * - Chrome (MV3): manifest.json registers page-script.js as a content script
+ *   with "world": "MAIN", so nothing needs injecting here.
+ * - Firefox (MV2): no MAIN-world content scripts, so load it with a
+ *   <script src> pointing at the web-accessible extension URL.
+ *
+ * Inline <script> text is not used: MV3's CSP blocks it.
  */
 function injectPageScript() {
+  if (browserAPI.runtime.getManifest().manifest_version !== 2) return;
   const script = document.createElement('script');
-  script.textContent = [
-    '(function() {',
-    '  function findFiberKey(el) {',
-    '    if (!el) return null;',
-    '    return Object.keys(el).find(function(k) {',
-    '      return k.startsWith("__reactFiber$") || k.startsWith("__reactInternalInstance$");',
-    '    }) || null;',
-    '  }',
-    '  var SKIP_NAMES = ["motion", "Suspense", "Fragment", "Provider", "Consumer", "ForwardRef", "Context", "Portal"];',
-    '  function shouldSkipName(name) {',
-    '    if (!name || name.length < 2) return true;',
-    '    if (name.startsWith("_")) return true;',
-    '    if (name.startsWith("motion.")) return true;',
-    '    for (var i = 0; i < SKIP_NAMES.length; i++) {',
-    '      if (name === SKIP_NAMES[i] || name.startsWith(SKIP_NAMES[i] + ".")) return true;',
-    '    }',
-    '    return false;',
-    '  }',
-    '  function getNameFromFiber(fiber) {',
-    '    if (!fiber) return null;',
-    '    // Check for meaningful key first',
-    '    if (fiber.key && typeof fiber.key === "string" && fiber.key.length > 1 && !fiber.key.startsWith(".")) {',
-    '      return fiber.key;',
-    '    }',
-    '    if (!fiber.type) return null;',
-    '    var name = null;',
-    '    if (typeof fiber.type === "function") {',
-    '      name = fiber.type.displayName || fiber.type.name;',
-    '    } else if (typeof fiber.type === "object" && fiber.type !== null) {',
-    '      name = fiber.type.displayName;',
-    '      if (!name && fiber.type.render) {',
-    '        name = fiber.type.render.displayName || fiber.type.render.name;',
-    '      }',
-    '    }',
-    '    if (shouldSkipName(name)) return null;',
-    '    return name;',
-    '  }',
-    '  function getSourcePath(fiber) {',
-    '    if (!fiber) return null;',
-    '    // Try React DevTools hook first',
-    '    var devToolsSource = getSourceFromDevTools(fiber);',
-    '    if (devToolsSource) return devToolsSource;',
-    '    // Try multiple locations where React stores debug source info',
-    '    if (fiber._debugSource && fiber._debugSource.fileName) {',
-    '      return fiber._debugSource.fileName;',
-    '    }',
-    '    if (fiber.type) {',
-    '      if (fiber.type._source && fiber.type._source.fileName) {',
-    '        return fiber.type._source.fileName;',
-    '      }',
-    '      if (fiber.type.__source && fiber.type.__source.fileName) {',
-    '        return fiber.type.__source.fileName;',
-    '      }',
-    '    }',
-    '    if (fiber.memoizedProps && fiber.memoizedProps.__source) {',
-    '      return fiber.memoizedProps.__source.fileName;',
-    '    }',
-    '    if (fiber.pendingProps && fiber.pendingProps.__source) {',
-    '      return fiber.pendingProps.__source.fileName;',
-    '    }',
-    '    return null;',
-    '  }',
-    '  function getSourceFromDevTools(fiber) {',
-    '    // Try React DevTools hook if available',
-    '    var hook = window.__REACT_DEVTOOLS_GLOBAL_HOOK__;',
-    '    if (!hook || !hook.renderers) return null;',
-    '    try {',
-    '      // Get the first renderer (usually React DOM)',
-    '      var renderers = Array.from(hook.renderers.values());',
-    '      for (var i = 0; i < renderers.length; i++) {',
-    '        var renderer = renderers[i];',
-    '        if (renderer.findFiberByHostInstance) {',
-    '          // Try to get source from renderer internals',
-    '          var source = renderer.getSourceForFiber ? renderer.getSourceForFiber(fiber) : null;',
-    '          if (source) return source;',
-    '        }',
-    '      }',
-    '    } catch (e) { console.log("[RA] DevTools error:", e); }',
-    '    return null;',
-    '  }',
-    '  function toKebabCase(str) {',
-    '    // Handle spaces, PascalCase, and special chars',
-    '    return str',
-    '      .replace(/([a-z])([A-Z])/g, "$1-$2")',
-    '      .replace(/[\\s_]+/g, "-")',
-    '      .replace(/[^a-zA-Z0-9-]/g, "")',
-    '      .toLowerCase();',
-    '  }',
-    '  function guessPath(componentName) {',
-    '    if (!componentName) return null;',
-    '    var kebab = toKebabCase(componentName);',
-    '    if (!kebab || kebab.length < 2) return null;',
-    '    // Return kebab-case in components folder (common Next.js pattern)',
-    '    return "components/" + kebab + ".tsx";',
-    '  }',
-    '  function getReactComponentAt(x, y) {',
-    '    var el = document.elementFromPoint(x, y);',
-    '    if (!el) return { name: null, path: null };',
-    '    var result = { name: null, path: null };',
-    '    var current = el;',
-    '    for (var i = 0; i < 15 && current; i++) {',
-    '      var fiberKey = findFiberKey(current);',
-    '      if (fiberKey) {',
-    '        var fiber = current[fiberKey];',
-    '        for (var j = 0; j < 30 && fiber; j++) {',
-    '          if (!result.path) {',
-    '            var path = getSourcePath(fiber);',
-    '            if (path) result.path = path;',
-    '          }',
-    '          if (!result.name) {',
-    '            var name = getNameFromFiber(fiber);',
-    '            if (name) result.name = name;',
-    '          }',
-    '          if (result.name && result.path) return result;',
-    '          fiber = fiber.return;',
-    '        }',
-    '      }',
-    '      current = current.parentElement;',
-    '    }',
-    '    // If no path found but we have a name, suggest a path',
-    '    if (result.name && !result.path) {',
-    '      result.path = guessPath(result.name);',
-    '      result.pathGuessed = true;',
-    '    }',
-    '    return result;',
-    '  }',
-    '  window.addEventListener("__RA_GET_COMPONENT__", function() {',
-    '    var dataEl = document.getElementById("__ra_data__");',
-    '    if (!dataEl) return;',
-    '    var x = parseFloat(dataEl.getAttribute("data-x"));',
-    '    var y = parseFloat(dataEl.getAttribute("data-y"));',
-    '    var requestId = dataEl.getAttribute("data-request-id");',
-    '    var info = getReactComponentAt(x, y);',
-    '    dataEl.setAttribute("data-result", info.name || "");',
-    '    dataEl.setAttribute("data-result-path", info.path || "");',
-    '    dataEl.setAttribute("data-result-path-guessed", info.pathGuessed ? "true" : "");',
-    '    dataEl.setAttribute("data-result-id", requestId);',
-    '    window.dispatchEvent(new Event("__RA_COMPONENT_RESULT__"));',
-    '  });',
-    '  console.log("[React Annotator] Page script injected");',
-    '})();'
-  ].join('\n');
+  script.src = browserAPI.runtime.getURL('page-script.js');
+  script.onload = () => script.remove();
   (document.head || document.documentElement).appendChild(script);
-  script.remove();
 }
 
 injectPageScript();
@@ -871,11 +738,14 @@ async function captureElementScreenshot(element) {
     const img = new Image();
     await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = response.screenshot; });
 
+    // Scale from the capture itself, not devicePixelRatio: browser zoom and
+    // some headless setups return a capture that isn't innerWidth * dpr.
+    const scale = img.naturalWidth / window.innerWidth || dpr;
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
-    ctx.drawImage(img, rect.left * dpr, rect.top * dpr, rect.width * dpr, rect.height * dpr, 0, 0, canvas.width, canvas.height);
+    canvas.width = rect.width * scale;
+    canvas.height = rect.height * scale;
+    ctx.drawImage(img, rect.left * scale, rect.top * scale, rect.width * scale, rect.height * scale, 0, 0, canvas.width, canvas.height);
 
     return canvas.toDataURL('image/jpeg', 0.8);
   } catch (e) {
@@ -904,8 +774,13 @@ async function saveAnnotation(element, existingAnnotation) {
   const saveBtn = popup.querySelector('#ra-save-btn');
   if (saveBtn) { saveBtn.textContent = 'Capturing...'; saveBtn.disabled = true; }
 
-  // Capture screenshot
+  // Capture screenshot. Hide the popup and highlight first, or they end up in
+  // the thumbnail (the popup usually sits on top of the element it annotates).
+  const hidden = [popup, state.highlightOverlay].filter(Boolean);
+  hidden.forEach((el) => { el.style.visibility = 'hidden'; });
+  await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
   const screenshot = await captureElementScreenshot(element);
+  hidden.forEach((el) => { el.style.visibility = ''; });
 
   const pathGuessed = popup.dataset.pathGuessed === 'true';
 
